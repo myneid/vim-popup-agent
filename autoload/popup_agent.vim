@@ -87,7 +87,14 @@ export def Open(arg: string)
         buf_to_name[string(buf)] = name
     endif
 
-    var pid = popup_create(buf, {
+    # Plugins that run on WinEnter/BufEnter (buffer-list bars, statuslines)
+    # often call :wincmd, which is not allowed inside a popup (E994) and
+    # would abort this function. Keep them out while the popup takes focus.
+    var save_ei = &eventignore
+    set eventignore+=WinEnter,BufEnter,WinLeave,BufLeave
+    var pid: number
+    try
+        pid = popup_create(buf, {
         line:        ln,
         col:         cl,
         minwidth:    w,
@@ -101,10 +108,64 @@ export def Open(arg: string)
         resize:      1,
         close:       'button',
         mapping:     0,
-    })
+        })
+    finally
+        &eventignore = save_ei
+    endtry
 
     active[name] = pid
     by_id[string(pid)] = name
+
+    # A terminal popup keeps focus, so Vim never hands a click outside it to
+    # another window. Catch those clicks here: hide the agent, then let the
+    # click land where it was aimed (see ClickOutside).
+    if get(g:, 'popup_agent_hide_on_click_outside', 1)
+        win_execute(pid, 'tnoremap <buffer> <silent> <expr> <LeftRelease> popup_agent#MouseRelease()')
+        # Vim only starts routing mouse events through the terminal (and so
+        # through the mapping above) once a key has gone in; a no-op key
+        # gets it there before the first click.
+        feedkeys("\<C-\\>\<C-n>i", 'nt')
+    endif
+enddef
+
+
+# <expr> mapping for <LeftRelease> inside the agent terminal: pass clicks in
+# the popup through; for clicks outside, hide (from a timer — windows can't
+# change inside an <expr> mapping).
+export def MouseRelease(): string
+    const pos = getmousepos()
+    if has_key(by_id, string(pos.winid))
+        return "\<LeftRelease>"
+    endif
+    timer_start(0, (_) => ClickOutside(pos))
+    return ''
+enddef
+
+
+# Windows can list button lines that toggle the agent themselves in
+# b:popup_agent_toggle_lines (vim-explorer's activity bar does). A click on
+# one of those just hides the agent; any other click is replayed after
+# hiding, so it does what it would have done.
+def ClickOutside(pos: dict<number>)
+    Hide()
+    if pos.winid == 0
+        return
+    endif
+    const toggles = getbufvar(winbufnr(pos.winid), 'popup_agent_toggle_lines', [])
+    if index(toggles, pos.line) >= 0
+        return
+    endif
+    # replay once Vim is back in Normal mode (we're still leaving the
+    # terminal here), with the mouse position the click had
+    timer_start(10, (_) => {
+        if win_gotoid(pos.winid)
+            if pos.line > 0
+                cursor(pos.line, max([pos.column, 1]))
+            endif
+            test_setmouse(pos.screenrow, pos.screencol)
+            feedkeys("\<LeftMouse>\<LeftRelease>", 'mt')
+        endif
+    })
 enddef
 
 
@@ -146,4 +207,26 @@ enddef
 
 export def Complete(arglead: string, _cmdline: string, _pos: number): list<string>
     return sort(keys(AllAgents()))->filter((_, v) => stridx(v, arglead) == 0)
+enddef
+
+
+# Is any agent popup on screen?
+export def IsOpen(): bool
+    for pid in values(active)
+        if !empty(popup_getpos(pid))
+            return true
+        endif
+    endfor
+    return false
+enddef
+
+
+# Open the default (or named) agent, or hide it if one is showing — for
+# buttons such as vim-explorer's activity bar.
+export def Toggle(arg: string = '')
+    if IsOpen()
+        Hide()
+    else
+        Open(arg)
+    endif
 enddef

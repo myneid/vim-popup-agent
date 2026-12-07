@@ -20,6 +20,10 @@ command! -nargs=? -complete=customlist,popup_agent#Complete
 # :AgentHide  — hide the popup without ending the terminal session
 command! AgentHide popup_agent#Hide()
 
+# :AgentToggle [name]  — show the agent, or hide it if it's showing
+command! -nargs=? -complete=customlist,popup_agent#Complete
+    \ AgentToggle popup_agent#Toggle(<q-args>)
+
 # <Plug> mappings so users can rebind without touching plugin internals
 nnoremap <silent> <Plug>(popup-agent-open) <Cmd>Agent<CR>
 nnoremap <silent> <Plug>(popup-agent-hide) <Cmd>AgentHide<CR>

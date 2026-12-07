@@ -59,7 +59,8 @@ Tab-completion works on the agent name argument.
 |--------|-----|
 | Open default agent | `<leader>a` or `:Agent` |
 | Open specific agent | `:Agent claude` / `:Agent copilot` / `:Agent codex` |
-| Hide popup (keep session) | `:w` inside the popup, `:AgentHide`, or click the `×` button |
+| Hide popup (keep session) | `:w` inside the popup, `:AgentHide`, click the `×` button, or click outside it |
+| Show or hide | `:AgentToggle [name]` |
 | Reopen hidden popup | `<leader>a` or `:Agent` — resumes the same session |
 | Close session | Exit the CLI normally (e.g. `/exit`, `Ctrl-D`) — the popup closes too |
 | Move popup | Click and drag the title bar |
@@ -176,3 +177,14 @@ Then `:Agent aider` opens it.
 ## License
 
 Unlicense
+
+## Clicking outside the popup
+
+A terminal popup keeps focus, so Vim normally ignores clicks outside it.
+popup-agent catches them: the popup hides and the click then goes where
+you aimed it (a file tree, a tab, the editor). Set
+`g:popup_agent_hide_on_click_outside = 0` to turn this off.
+
+Other plugins can mark lines that toggle the agent themselves (so a click
+there only hides it) by setting `b:popup_agent_toggle_lines` to a list of
+line numbers; vim-explorer's activity bar does this for its agent button.
